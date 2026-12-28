@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../application/explore_controller.dart';
 import '../domain/published_story.dart';
+import 'tag_wrap.dart';
 import '../../../common/widgets/page_width.dart';
 
 /// Community feed: filter by tags, sorted by likes, infinite scroll.
@@ -58,6 +59,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Explore')),
       body: SafeArea(
+        bottom: false,
         child: PageWidth(
           child: Column(
             children: [
@@ -123,7 +125,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
       onRefresh: () => ref.read(exploreControllerProvider.notifier).refresh(),
       child: ListView.separated(
         controller: _scroll,
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, bottomInset(context, 16)),
         itemCount: state.items.length + 1,
         separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
@@ -150,7 +152,7 @@ class _StoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final preview = story.text.replaceAll('\n', ' ');
-    final tags = story.tags.all.take(4).toList();
+    final tags = story.tags.all.take(4);
     return Card(
       child: InkWell(
         onTap: () => context.push('/explore/story/${story.id}', extra: story),
@@ -169,26 +171,17 @@ class _StoryCard extends StatelessWidget {
                 style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
               ),
               if (tags.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: -6,
-                  children: [
-                    for (final t in tags)
-                      Chip(
-                        label: Text(t),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                  ],
-                ),
+                const SizedBox(height: 12),
+                TagWrap(tags: tags),
               ],
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Icon(
                     Icons.favorite,
                     size: 16,
                     color: theme.colorScheme.primary,
+                    semanticLabel: 'Likes',
                   ),
                   const SizedBox(width: 4),
                   Text('${story.likeCount}', style: theme.textTheme.bodySmall),
@@ -197,6 +190,7 @@ class _StoryCard extends StatelessWidget {
                     Icons.mode_comment_outlined,
                     size: 16,
                     color: theme.colorScheme.onSurfaceVariant,
+                    semanticLabel: 'Comments',
                   ),
                   const SizedBox(width: 4),
                   Text(

@@ -7,6 +7,7 @@ import '../../stories/domain/story.dart';
 import '../data/community_repository.dart';
 import '../domain/published_story.dart';
 import '../../../common/errors.dart';
+import '../../../common/widgets/page_width.dart';
 
 /// Moderates a generated story, shows Claude's proposed tags for editing, and
 /// publishes it to the community pool.
@@ -96,11 +97,15 @@ class _PublishTagsScreenState extends ConsumerState<PublishTagsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Publish story')),
       body: SafeArea(
-        child: _loading
-            ? _checking(theme)
-            : !_safe
-                ? _blocked(theme)
-                : _editor(theme),
+        bottom: false,
+        child: PageWidth(
+          maxWidth: kFormWidth,
+          child: _loading
+              ? _checking(theme)
+              : !_safe
+                  ? _blocked(theme)
+                  : _editor(theme),
+        ),
       ),
     );
   }
@@ -110,14 +115,18 @@ class _PublishTagsScreenState extends ConsumerState<PublishTagsScreen> {
   /// children, and is owed a clear account of what is being done to it.
   Widget _checking(ThemeData theme) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.auto_awesome, size: 40, color: theme.colorScheme.primary),
             const SizedBox(height: 16),
-            Text('Checking your story', style: theme.textTheme.titleMedium),
+            Text(
+              'Checking your story',
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 8),
             Text(
               'AI reads it to make sure it stays gentle and age-appropriate, '
@@ -142,10 +151,10 @@ class _PublishTagsScreenState extends ConsumerState<PublishTagsScreen> {
 
   Widget _blocked(ThemeData theme) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.shield_outlined, size: 64, color: theme.colorScheme.error),
             const SizedBox(height: 16),
@@ -167,7 +176,7 @@ class _PublishTagsScreenState extends ConsumerState<PublishTagsScreen> {
 
   Widget _editor(ThemeData theme) {
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.fromLTRB(20, 20, 20, bottomInset(context, 20)),
       children: [
         Text(widget.story.title, style: theme.textTheme.titleLarge),
         const SizedBox(height: 4),
@@ -245,7 +254,6 @@ class _CategoryEditorState extends State<_CategoryEditor> {
           if (widget.tags.isNotEmpty)
             Wrap(
               spacing: 6,
-              runSpacing: -4,
               children: [
                 for (final t in widget.tags)
                   InputChip(
@@ -266,7 +274,11 @@ class _CategoryEditorState extends State<_CategoryEditor> {
               hintText: 'Add a tag (${widget.hint})',
               isDense: true,
               border: const OutlineInputBorder(),
-              suffixIcon: IconButton(icon: const Icon(Icons.add), onPressed: () => _add(_ctrl.text)),
+              suffixIcon: IconButton(
+                icon: const Icon(Icons.add),
+                tooltip: 'Add tag',
+                onPressed: () => _add(_ctrl.text),
+              ),
             ),
           ),
         ],

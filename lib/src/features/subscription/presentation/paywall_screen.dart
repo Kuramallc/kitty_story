@@ -110,10 +110,12 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return PageWidth(
-      maxWidth: kFormWidth,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+    // Scrolls, or large text pushes the renewal terms and the Terms of Use link
+    // off the bottom — the parts App Store 3.1.2 requires people to see.
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(24, 8, 24, bottomInset(context, 24)),
+      child: PageWidth(
+        maxWidth: kFormWidth,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -203,7 +205,10 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
                               width: 20,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : Text('Subscribe · $price / month'),
+                          : Text(
+                              'Subscribe · $price / month',
+                              textAlign: TextAlign.center,
+                            ),
                     ),
                     TextButton(
                       onPressed: _busy ? null : _restore,
@@ -249,14 +254,15 @@ class _SubscriptionTerms extends StatelessWidget {
           style: muted,
         ),
         const SizedBox(height: 4),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             TextButton(
               onPressed: () => _open(kTermsOfUseUrl),
               child: const Text('Terms of Use'),
             ),
-            Text('·', style: muted),
+            ExcludeSemantics(child: Text('·', style: muted)),
             TextButton(
               onPressed: () => _open(kPrivacyPolicyUrl),
               child: const Text('Privacy Policy'),

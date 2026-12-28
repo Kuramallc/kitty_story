@@ -12,9 +12,19 @@ import 'package:flutter/widgets.dart';
 const double kFormWidth = 480;
 const double kContentWidth = 720;
 
+/// Bottom padding for a scrolling page: [gap] plus the home-indicator inset.
+///
+/// Pair it with `SafeArea(bottom: false)`. The list then runs to the bottom edge
+/// of the screen instead of being cut off above the home indicator, while its
+/// last item still comes to rest clear of it.
+double bottomInset(BuildContext context, double gap) =>
+    gap + MediaQuery.paddingOf(context).bottom;
+
 /// Centres [child] and caps how wide it may grow.
 ///
-/// Below [maxWidth] this is a no-op, so phone layouts are untouched.
+/// Below [maxWidth] this is a no-op, so phone layouts are untouched. Height is
+/// left to the child: a plain [Center] also stretches to fill it, which blew the
+/// paywall sheet up to the full height of the screen.
 class PageWidth extends StatelessWidget {
   const PageWidth({
     super.key,
@@ -28,6 +38,7 @@ class PageWidth extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
+      heightFactor: 1,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: child,

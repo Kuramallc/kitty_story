@@ -1,14 +1,14 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../routing/app_router.dart';
 import '../application/audio_providers.dart';
 import '../audio/audio_handler.dart';
 import 'player_screen.dart';
 
-/// A slim "now playing" bar shown above every screen while a story is playing.
+/// Wraps every screen ([child]) and keeps a slim "now playing" bar under it
+/// while a story is playing.
 ///
 /// Narration deliberately keeps going when you leave the player — you might
 /// browse for the next story while this one finishes. But until now there was
@@ -19,7 +19,9 @@ import 'player_screen.dart';
 /// Tapping the bar reopens the full player; the buttons pause and stop in
 /// place. It hides itself on the player screen, where it would be redundant.
 class MiniPlayer extends ConsumerStatefulWidget {
-  const MiniPlayer({super.key});
+  const MiniPlayer({super.key, required this.child});
+
+  final Widget child;
 
   @override
   ConsumerState<MiniPlayer> createState() => _MiniPlayerState();
@@ -52,52 +54,66 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
   @override
   Widget build(BuildContext context) {
     final handler = ref.watch(audioHandlerOrNullProvider);
-    if (handler == null) return const SizedBox.shrink();
+    if (handler == null) return widget.child;
 
+    return StreamBuilder<MediaItem?>(
+      stream: handler.mediaItem,
+      builder: (context, item) => StreamBuilder<PlaybackState>(
+        stream: handler.playbackState,
+        builder: (context, state) {
+          final bar = _bar(context, handler, item.data, state.data);
+          return Column(
+            children: [
+              Expanded(
+                // The bar covers the home indicator, so the screen above it
+                // must not leave room for that as well: the two together left
+                // an empty strip between them. Here even with nothing to
+                // remove, so the whole app isn't re-parented each time the
+                // bar comes or goes.
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeBottom: bar != null,
+                  child: widget.child,
+                ),
+              ),
+              ?bar,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// The bar, or null when it has nothing to offer.
+  Widget? _bar(
+    BuildContext context,
+    StoryAudioHandler handler,
+    MediaItem? item,
+    PlaybackState? state,
+  ) {
+    // Redundant while the full player is up.
+    if (playerScreensOpen.value > 0) return null;
+    // In the way while typing: it would sit between the field and the keyboard.
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) return null;
+    // idle means stopped, completed means the story finished — in neither case
+    // is there anything to come back to.
+    const gone = {AudioProcessingState.idle, AudioProcessingState.completed};
+    if (item == null || state == null || gone.contains(state.processingState)) {
+      return null;
+    }
     // The router itself, not context.push: this widget is mounted from
     // MaterialApp.router's builder, which sits above GoRouter's inherited
     // widget, so there is no GoRouter in this context to read.
-    final router = ref.watch(appRouterProvider);
-
-    // Redundant while the full player is up.
-    if (playerScreensOpen.value > 0) return const SizedBox.shrink();
-    return _nowPlaying(handler, router);
-  }
-
-  Widget _nowPlaying(StoryAudioHandler handler, GoRouter router) {
-    return StreamBuilder<MediaItem?>(
-      stream: handler.mediaItem,
-      builder: (context, itemSnap) {
-        final item = itemSnap.data;
-        if (item == null) return const SizedBox.shrink();
-
-        return StreamBuilder<PlaybackState>(
-          stream: handler.playbackState,
-          builder: (context, stateSnap) {
-            final state = stateSnap.data;
-            // idle means stopped, completed means the story finished — in
-            // neither case is there anything to come back to.
-            const gone = {
-              AudioProcessingState.idle,
-              AudioProcessingState.completed,
-            };
-            if (state == null || gone.contains(state.processingState)) {
-              return const SizedBox.shrink();
-            }
-            return _Bar(
-              title: item.title,
-              playing: state.playing,
-              onPlayPause: () =>
-                  state.playing ? handler.pause() : handler.play(),
-              onStop: handler.stop,
-              onOpen: () => router.push(
-                '/player',
-                extra: PlayerArgs(url: item.id, title: item.title),
-              ),
-            );
-          },
-        );
-      },
+    final router = ref.read(appRouterProvider);
+    return _Bar(
+      title: item.title,
+      playing: state.playing,
+      onPlayPause: () => state.playing ? handler.pause() : handler.play(),
+      onStop: handler.stop,
+      // No url: the player attaches to this story as it is, so opening it from
+      // a paused bar doesn't start the story up again.
+      onOpen: () =>
+          router.push('/player', extra: PlayerArgs(title: item.title)),
     );
   }
 }
@@ -120,50 +136,52 @@ class _Bar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final color = theme.colorScheme.onSecondaryContainer;
     return Material(
       color: theme.colorScheme.secondaryContainer,
-      child: InkWell(
-        onTap: onOpen,
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 56,
-            child: Row(
-              children: [
-                const SizedBox(width: 16),
-                Icon(Icons.nightlight_round,
-                    size: 20, color: theme.colorScheme.onSecondaryContainer),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSecondaryContainer,
+      // Its own node: without this the label and the tap merge into the whole
+      // page, and VoiceOver reads "Now playing" wherever nothing else is.
+      child: Semantics(
+        container: true,
+        button: true,
+        child: InkWell(
+          onTap: onOpen,
+          child: SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Row(
+                children: [
+                  const SizedBox(width: 16),
+                  Icon(Icons.nightlight_round, size: 20, color: color),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      title,
+                      semanticsLabel: 'Now playing: $title',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: color),
                     ),
                   ),
-                ),
-                Semantics(
-                  button: true,
-                  label: playing ? 'Pause' : 'Play',
-                  child: IconButton(
+                  // Labelled on the icon, not with a tooltip: those need an
+                  // Overlay, and this bar sits above the app's.
+                  IconButton(
                     onPressed: onPlayPause,
-                    icon: Icon(playing ? Icons.pause : Icons.play_arrow),
-                    color: theme.colorScheme.onSecondaryContainer,
+                    icon: Icon(
+                      playing ? Icons.pause : Icons.play_arrow,
+                      semanticLabel: playing ? 'Pause' : 'Play',
+                    ),
+                    color: color,
                   ),
-                ),
-                Semantics(
-                  button: true,
-                  label: 'Stop',
-                  child: IconButton(
+                  IconButton(
                     onPressed: onStop,
-                    icon: const Icon(Icons.close),
-                    color: theme.colorScheme.onSecondaryContainer,
+                    icon: const Icon(Icons.close, semanticLabel: 'Stop'),
+                    color: color,
                   ),
-                ),
-                const SizedBox(width: 4),
-              ],
+                  const SizedBox(width: 4),
+                ],
+              ),
             ),
           ),
         ),

@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../auth/presentation/verify_email_sheet.dart';
+import '../../subscription/presentation/paywall_screen.dart';
 import '../application/recording_controller.dart';
+import '../../../common/widgets/bottom_bar.dart';
+import '../../../common/widgets/page_width.dart';
 
 /// What the caregiver reads aloud. Starts with a spoken permission statement
 /// (doubles as recorded consent inside the sample itself), then warm,
@@ -76,15 +79,16 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen> {
     final controller = ref.read(recordingControllerProvider.notifier);
     final theme = Theme.of(context);
 
-    ref.listen(recordingControllerProvider, (prev, next) {
+    ref.listen(recordingControllerProvider, (prev, next) async {
       final message = next.errorMessage;
       if (message == null || message == prev?.errorMessage) return;
-      // A rejection the user can actually act on gets the verify sheet; only
-      // genuinely unexpected failures show their exception text.
+      // A rejection the user can act on gets a sheet that lets them.
       final cause = next.errorCause;
-      if (cause != null && isEmailNotVerified(cause)) {
-        showVerifyEmail(context);
-        return;
+      if (cause != null) {
+        if (await showVerifyEmailIfNeeded(context, cause)) return;
+        if (!context.mounted) return;
+        if (await showPaywallIfQuota(context, cause)) return;
+        if (!context.mounted) return;
       }
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -96,11 +100,12 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text('Record ${widget.voiceName}')),
+      // The script scrolls; the meter and the buttons stay put beneath it, at
+      // any text size.
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: PageWidth(
+          child: ListView(
+            padding: const EdgeInsets.all(20),
             children: [
               Text(
                 'Read this aloud in your natural storytelling voice. '
@@ -109,49 +114,55 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen> {
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
-              Expanded(
-                child: Card(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      kRecordingScript,
-                      style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
-                    ),
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    kRecordingScript,
+                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              // Level meter + timer.
-              Row(
-                children: [
-                  Icon(
-                    state.phase == RecordingPhase.recording
-                        ? Icons.mic
-                        : Icons.mic_none,
-                    color: state.phase == RecordingPhase.recording
-                        ? theme.colorScheme.error
-                        : theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: state.phase == RecordingPhase.recording
-                            ? state.level.clamp(0.05, 1.0)
-                            : 0,
-                        minHeight: 10,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text('$minutes:$seconds', style: theme.textTheme.titleMedium),
-                ],
-              ),
-              const SizedBox(height: 16),
-              ..._buildActions(state, controller, theme),
             ],
           ),
+        ),
+      ),
+      bottomNavigationBar: BottomBar(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Level meter + timer.
+            Row(
+              children: [
+                Icon(
+                  state.phase == RecordingPhase.recording
+                      ? Icons.mic
+                      : Icons.mic_none,
+                  color: state.phase == RecordingPhase.recording
+                      ? theme.colorScheme.error
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: state.phase == RecordingPhase.recording
+                          ? state.level.clamp(0.05, 1.0)
+                          : 0,
+                      minHeight: 10,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text('$minutes:$seconds', style: theme.textTheme.titleMedium),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ..._buildActions(state, controller, theme),
+          ],
         ),
       ),
     );
@@ -180,6 +191,18 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen> {
           ),
         ];
       case RecordingPhase.recorded:
+        final listen = OutlinedButton.icon(
+          onPressed: state.filePath == null
+              ? null
+              : () => _togglePreview(state.filePath!),
+          icon: Icon(_previewing ? Icons.stop : Icons.play_arrow),
+          label: Text(_previewing ? 'Stop' : 'Listen'),
+        );
+        final redo = OutlinedButton.icon(
+          onPressed: controller.discard,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Re-record'),
+        );
         return [
           if (!state.canSubmit)
             Padding(
@@ -192,27 +215,19 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen> {
                 textAlign: TextAlign.center,
               ),
             ),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: state.filePath == null
-                      ? null
-                      : () => _togglePreview(state.filePath!),
-                  icon: Icon(_previewing ? Icons.stop : Icons.play_arrow),
-                  label: Text(_previewing ? 'Stop' : 'Listen'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: controller.discard,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Re-record'),
-                ),
-              ),
-            ],
-          ),
+          // Half the width each, until large text needs all of it.
+          if (MediaQuery.textScalerOf(context).scale(1) > 1.2) ...[
+            listen,
+            const SizedBox(height: 12),
+            redo,
+          ] else
+            Row(
+              children: [
+                Expanded(child: listen),
+                const SizedBox(width: 12),
+                Expanded(child: redo),
+              ],
+            ),
           const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: state.canSubmit ? _submit : null,

@@ -68,6 +68,8 @@ Future<void> bootstrap() async {
         androidNotificationChannelName: 'Story playback',
         androidNotificationOngoing: true,
         androidStopForegroundOnPause: true,
+        fastForwardInterval: StoryAudioHandler.skip,
+        rewindInterval: StoryAudioHandler.skip,
       ),
     );
   } catch (error, stackTrace) {

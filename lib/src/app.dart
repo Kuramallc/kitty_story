@@ -24,12 +24,8 @@ class KittyStoryApp extends ConsumerWidget {
       routerConfig: router,
       // The now-playing bar lives above the route, so it survives navigation
       // and is reachable from wherever the user wandered off to.
-      builder: (context, child) => Column(
-        children: [
-          Expanded(child: child ?? const SizedBox.shrink()),
-          const MiniPlayer(),
-        ],
-      ),
+      builder: (context, child) =>
+          MiniPlayer(child: child ?? const SizedBox.shrink()),
     );
   }
 }
