@@ -63,6 +63,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       await controller.start(
         pool: pool,
         voiceId: voice.id,
+        voiceName: voice.name,
         narrate: (story, voiceId) =>
             repo.synthesize(story: story, voiceId: voiceId),
         onError: (error) async {
@@ -158,8 +159,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
+      // No title up here: the name is already the largest thing on the screen.
       appBar: AppBar(
-        title: const Text('Kitty Stories'),
         actions: [
           if (firebaseReady)
             IconButton(
@@ -193,10 +194,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           color: theme.colorScheme.primary,
                         ),
                         const SizedBox(height: 16),
-                        Text(
-                          'Kitty Stories',
-                          style: theme.textTheme.headlineMedium,
-                          textAlign: TextAlign.center,
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            'Kitty Stories',
+                            style: theme.textTheme.headlineMedium,
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                         const SizedBox(height: 8),
                         Text(
@@ -215,6 +219,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             onPressed: _starting ? null : _shuffle,
                           ),
                         ],
+                        // Large text squeezes the Spacer to nothing.
+                        const SizedBox(height: 24),
                         const Spacer(),
                         if (!firebaseReady) ...[
                           const _SetupNotice(),
@@ -273,34 +279,38 @@ class _ShuffleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
-      children: [
-        SizedBox(
-          height: 76,
-          width: 76,
-          child: FilledButton(
-            onPressed: onPressed,
-            style: FilledButton.styleFrom(
-              shape: const CircleBorder(),
-              padding: EdgeInsets.zero,
+    // Merged, so the caption is the button's name to a screen reader. On its
+    // own the button is only an icon, with nothing to announce.
+    return MergeSemantics(
+      child: Column(
+        children: [
+          SizedBox(
+            height: 76,
+            width: 76,
+            child: FilledButton(
+              onPressed: onPressed,
+              style: FilledButton.styleFrom(
+                shape: const CircleBorder(),
+                padding: EdgeInsets.zero,
+              ),
+              child: busy
+                  ? const SizedBox(
+                      height: 26,
+                      width: 26,
+                      child: CircularProgressIndicator(strokeWidth: 2.5),
+                    )
+                  : const Icon(Icons.play_arrow, size: 38),
             ),
-            child: busy
-                ? const SizedBox(
-                    height: 26,
-                    width: 26,
-                    child: CircularProgressIndicator(strokeWidth: 2.5),
-                  )
-                : const Icon(Icons.play_arrow, size: 38),
           ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          busy ? 'Starting…' : 'Shuffle my stories',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+          const SizedBox(height: 10),
+          Text(
+            busy ? 'Starting…' : 'Shuffle my stories',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

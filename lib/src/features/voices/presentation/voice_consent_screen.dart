@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../auth/presentation/verify_email_banner.dart';
+import '../../../common/widgets/page_width.dart';
 
 /// Explains voice cloning in plain language and captures explicit consent
 /// before any recording happens. The acceptance (with version + timestamp)
@@ -38,64 +39,68 @@ class _VoiceConsentScreenState extends ConsumerState<VoiceConsentScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Add a voice')),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            const VerifyEmailBanner(margin: EdgeInsets.only(bottom: 20)),
-            Text('Before we record', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 12),
-            const _InfoTile(
-              icon: Icons.record_voice_over_outlined,
-              text: 'You will read a short script for about 1–2 minutes. '
-                  'We use that recording to create an AI copy of the voice '
-                  'that can read bedtime stories aloud.',
-            ),
-            const _InfoTile(
-              icon: Icons.cloud_upload_outlined,
-              text: 'The recording is sent securely to ElevenLabs, our voice '
-                  'technology partner, to create the voice.',
-            ),
-            const _InfoTile(
-              icon: Icons.verified_user_outlined,
-              text: 'Only record your own voice, or someone who has given you '
-                  'their explicit permission. The script includes a spoken '
-                  'permission statement.',
-            ),
-            const _InfoTile(
-              icon: Icons.delete_outline,
-              text: 'You can delete a voice at any time. That removes the '
-                  'recording, the AI voice, and any audio made with it.',
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _name,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Whose voice is this?',
-                hintText: 'e.g. Mom, Dad, Grandma',
-                border: OutlineInputBorder(),
+        bottom: false,
+        child: PageWidth(
+          maxWidth: kFormWidth,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(24, 24, 24, bottomInset(context, 24)),
+            children: [
+              const VerifyEmailBanner(margin: EdgeInsets.only(bottom: 20)),
+              Text('Before we record', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 12),
+              const _InfoTile(
+                icon: Icons.record_voice_over_outlined,
+                text: 'You will read a short script for about 1–2 minutes. '
+                    'We use that recording to create an AI copy of the voice '
+                    'that can read bedtime stories aloud.',
               ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 8),
-            CheckboxListTile(
-              value: _accepted,
-              onChanged: (v) => setState(() => _accepted = v ?? false),
-              controlAffinity: ListTileControlAffinity.leading,
-              contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'I am the speaker, or I have the speaker\'s explicit '
-                'permission, and I consent to creating an AI copy of this '
-                'voice for use in this app.',
+              const _InfoTile(
+                icon: Icons.cloud_upload_outlined,
+                text: 'The recording is sent securely to ElevenLabs, our voice '
+                    'technology partner, to create the voice.',
               ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed:
-                  _accepted && _name.text.trim().isNotEmpty ? _continue : null,
-              child: const Text('Continue to recording'),
-            ),
-          ],
+              const _InfoTile(
+                icon: Icons.verified_user_outlined,
+                text: 'Only record your own voice, or someone who has given you '
+                    'their explicit permission. The script includes a spoken '
+                    'permission statement.',
+              ),
+              const _InfoTile(
+                icon: Icons.delete_outline,
+                text: 'You can delete a voice at any time. That removes the '
+                    'recording, the AI voice, and any audio made with it.',
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _name,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Whose voice is this?',
+                  hintText: 'e.g. Mom, Dad, Grandma',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                value: _accepted,
+                onChanged: (v) => setState(() => _accepted = v ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'I am the speaker, or I have the speaker\'s explicit '
+                  'permission, and I consent to creating an AI copy of this '
+                  'voice for use in this app.',
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed:
+                    _accepted && _name.text.trim().isNotEmpty ? _continue : null,
+                child: const Text('Continue to recording'),
+              ),
+            ],
+          ),
         ),
       ),
     );

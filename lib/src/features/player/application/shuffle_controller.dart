@@ -37,6 +37,7 @@ class ShuffleController {
   StreamSubscription<PlaybackState>? _sub;
   List<Story> _pool = const [];
   String _voiceId = '';
+  String _voiceName = '';
   NarrateStory? _narrate;
   void Function(Object error)? _onError;
   Story? _current;
@@ -50,11 +51,13 @@ class ShuffleController {
   Future<void> start({
     required List<Story> pool,
     required String voiceId,
+    required String voiceName,
     required NarrateStory narrate,
     void Function(Object error)? onError,
   }) async {
     _pool = pool;
     _voiceId = voiceId;
+    _voiceName = voiceName;
     _narrate = narrate;
     _onError = onError;
     _current = null;
@@ -99,7 +102,11 @@ class ShuffleController {
       }
       final url = await _narrate!(next, _voiceId);
       _current = next;
-      await _handler.loadStory(url: url, title: next.title);
+      await _handler.loadStory(
+        url: url,
+        title: next.title,
+        voiceName: _voiceName,
+      );
       // Never await play(): just_audio only completes that future when the
       // clip ends, so awaiting it would hang here until the story finishes.
       unawaited(_handler.play());

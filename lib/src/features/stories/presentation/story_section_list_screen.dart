@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../common/widgets/async_value_widget.dart';
+import '../../../common/widgets/page_width.dart';
 
 /// Full list for one Stories-home section ("Created by me", "Community",
 /// "Sample"), reached via that section's "View all" button.
@@ -68,41 +69,49 @@ class _SectionListScreenState<T> extends ConsumerState<SectionListScreen<T>> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
       body: SafeArea(
-        child: AsyncValueWidget<List<T>>(
-          value: widget.watch(ref),
-          data: (list) {
-            _totalCount = list.length;
-            if (list.isEmpty) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Text(
-                    widget.emptyMessage,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        bottom: false,
+        child: PageWidth(
+          child: AsyncValueWidget<List<T>>(
+            value: widget.watch(ref),
+            data: (list) {
+              _totalCount = list.length;
+              if (list.isEmpty) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Text(
+                      widget.emptyMessage,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
                   ),
+                );
+              }
+              final visible = list.take(_visibleCount).toList();
+              final hasMore = visible.length < list.length;
+              return ListView.separated(
+                controller: _scroll,
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  12,
+                  16,
+                  bottomInset(context, 24),
                 ),
+                itemCount: visible.length + (hasMore ? 1 : 0),
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  if (index == visible.length) {
+                    return const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  return widget.cardBuilder(visible[index]);
+                },
               );
-            }
-            final visible = list.take(_visibleCount).toList();
-            final hasMore = visible.length < list.length;
-            return ListView.separated(
-              controller: _scroll,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              itemCount: visible.length + (hasMore ? 1 : 0),
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                if (index == visible.length) {
-                  return const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Center(child: CircularProgressIndicator()),
-                  );
-                }
-                return widget.cardBuilder(visible[index]);
-              },
-            );
-          },
+            },
+          ),
         ),
       ),
     );

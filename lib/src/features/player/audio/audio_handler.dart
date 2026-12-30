@@ -31,14 +31,25 @@ class StoryAudioHandler extends BaseAudioHandler {
   bool get playing => _player.playing;
   Duration get position => _player.position;
 
-  /// Loads [url] for playback and shows [title] on the lock screen. Skips the
-  /// reload if the same url is already loaded.
+  /// How far the skip buttons move. Shared with [AudioServiceConfig], because
+  /// the lock screen prints this number on its own skip buttons.
+  static const skip = Duration(seconds: 10);
+
+  /// Loads [url] for playback and shows [title], and whose voice it is in, on
+  /// the lock screen. Skips the reload if the same url is already loaded.
   Future<void> loadStory({
     required String url,
     required String title,
-    String? subtitle,
+    String? voiceName,
   }) async {
-    mediaItem.add(MediaItem(id: url, title: title, album: subtitle ?? 'Kitty Stories'));
+    mediaItem.add(
+      MediaItem(
+        id: url,
+        title: title,
+        album: 'Kitty Stories',
+        artist: voiceName == null ? null : "In $voiceName's voice",
+      ),
+    );
     if (_currentUrl != url) {
       _currentUrl = url;
       await _player.setUrl(url);
@@ -55,12 +66,11 @@ class StoryAudioHandler extends BaseAudioHandler {
   Future<void> seek(Duration position) => _player.seek(position);
 
   @override
-  Future<void> fastForward() =>
-      _player.seek(_player.position + const Duration(seconds: 15));
+  Future<void> fastForward() => _player.seek(_player.position + skip);
 
   @override
   Future<void> rewind() {
-    final target = _player.position - const Duration(seconds: 15);
+    final target = _player.position - skip;
     return _player.seek(target < Duration.zero ? Duration.zero : target);
   }
 

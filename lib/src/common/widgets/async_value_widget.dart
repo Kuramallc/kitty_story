@@ -14,11 +14,13 @@ class AsyncValueWidget<T> extends StatelessWidget {
     return value.when(
       data: data,
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) => Center(
+      // Never the error itself: it is Dart and Firebase internals, which tell a
+      // parent nothing they can use.
+      error: (_, _) => const Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(24),
           child: Text(
-            'Something went wrong.\n$error',
+            'Couldn\'t load this. Check your connection and try again.',
             textAlign: TextAlign.center,
           ),
         ),

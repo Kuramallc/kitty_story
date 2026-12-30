@@ -42,7 +42,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep my account'),
+            child: const Text('Cancel'),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -88,7 +88,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       body: PageWidth(
         maxWidth: kFormWidth,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(16, 16, 16, bottomInset(context, 16)),
           children: [
             ListTile(
               leading: const Icon(Icons.person_outline),
@@ -109,9 +109,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                   : ListTile(
                       leading: const Icon(Icons.auto_awesome),
                       title: const Text('Upgrade to Unlimited'),
-                      subtitle: const Text(
-                        'Unlimited voices & stories · \$1.99/mo',
-                      ),
+                      // No price: it differs by country, and the paywall one
+                      // tap away has the store's own.
+                      subtitle: const Text('Unlimited voices and stories'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => showPaywall(context),
                     ),

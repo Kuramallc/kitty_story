@@ -76,6 +76,9 @@ class _VoicesScreenState extends ConsumerState<VoicesScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Delete'),
           ),
@@ -125,13 +128,19 @@ class _VoicesScreenState extends ConsumerState<VoicesScreen> {
         label: const Text('Add a voice'),
       ),
       body: SafeArea(
+        bottom: false,
         child: PageWidth(
           child: AsyncValueWidget(
             value: voices,
             data: (list) => list.isEmpty
                 ? const _EmptyState()
                 : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      16,
+                      16,
+                      bottomInset(context, 96),
+                    ),
                     itemCount: list.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, index) => _VoiceCard(
@@ -245,10 +254,10 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(32, 32, 32, bottomInset(context, 96)),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               Icons.record_voice_over_outlined,

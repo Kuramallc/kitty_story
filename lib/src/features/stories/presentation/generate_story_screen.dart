@@ -92,10 +92,11 @@ class _GenerateStoryScreenState extends ConsumerState<GenerateStoryScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Create a story')),
       body: SafeArea(
+        bottom: false,
         child: PageWidth(
           maxWidth: kFormWidth,
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.fromLTRB(20, 20, 20, bottomInset(context, 20)),
             children: [
               Text(
                 'Tell us a little, and we\'ll write a gentle, original bedtime '

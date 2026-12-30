@@ -6,7 +6,11 @@ import '../../../common/widgets/paced_progress.dart';
 import '../../player/presentation/tell_in_voice.dart';
 import '../data/community_repository.dart';
 import '../domain/published_story.dart';
+import 'tag_wrap.dart';
 import '../../../common/errors.dart';
+import '../../../common/widgets/bottom_bar.dart';
+import '../../../common/widgets/option_sheet.dart';
+import '../../../common/widgets/page_width.dart';
 
 /// A community story: read it, like it, open a slide-up comment sheet, or hit
 /// Play (which saves it to your library and starts telling it in a voice).
@@ -29,8 +33,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   bool _loadFailed = false;
   int _likeCount = 0;
   bool _liking = false;
-  bool _busyPlay = false;
-  bool _arrivedPlay = false;
+  NarrationStage _stage = NarrationStage.idle;
 
   CommunityRepository get _repo => ref.read(communityRepositoryProvider);
   late final Stream<bool> _likedStream = _repo.watchLiked(widget.storyId);
@@ -82,7 +85,6 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
     }
   }
 
-  /// Save the story to the user's library, then start telling it in a voice.
   /// Saves the story to the user's library, or removes it if already saved.
   Future<void> _toggleSave(bool saved) async {
     final story = _story;
@@ -111,41 +113,30 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
     }
   }
 
+  /// Saves the story to the user's library, then starts telling it in a voice.
   Future<void> _play() async {
     final story = _story;
     if (story == null) return;
     final messenger = ScaffoldMessenger.of(context);
-    setState(() {
-      _busyPlay = true;
-      _arrivedPlay = false;
-    });
+    setState(() => _stage = NarrationStage.choosing);
     try {
       await _repo.archive(story);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Saved to your stories.')),
+      );
     } catch (_) {
       // Non-fatal: still try to play.
     }
-    messenger.showSnackBar(
-      const SnackBar(content: Text('Saved to your library')),
+    if (!mounted) return;
+    await tellStoryInVoice(
+      context,
+      ref,
+      story.toStory(),
+      story.title,
+      onStage: (stage) {
+        if (mounted) setState(() => _stage = stage);
+      },
     );
-    if (mounted) {
-      await tellStoryInVoice(
-        context,
-        ref,
-        story.toStory(),
-        story.title,
-        // Only fires when the wait was long enough for the bar to be on
-        // screen; a cached replay skips it and goes straight to the player.
-        onSynthesized: () {
-          if (mounted) setState(() => _arrivedPlay = true);
-        },
-      );
-    }
-    if (mounted) {
-      setState(() {
-        _busyPlay = false;
-        _arrivedPlay = false;
-      });
-    }
   }
 
   void _openComments() {
@@ -159,32 +150,30 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   }
 
   Future<void> _report() async {
-    final reason = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Report this story'),
-            ),
-            for (final r in const ['Not appropriate for kids', 'Spam', 'Other'])
-              ListTile(title: Text(r), onTap: () => Navigator.pop(context, r)),
-          ],
-        ),
-      ),
+    final reason = await showOptionSheet<String>(
+      context,
+      title: 'Report this story',
+      options: const ['Not appropriate for kids', 'Spam', 'Other'],
+      label: (reason) => reason,
     );
-    if (reason == null) return;
-    final accepted = await _repo.report(widget.storyId, reason);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+    if (reason == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final accepted = await _repo.report(widget.storyId, reason);
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
             accepted
                 ? 'Thanks — we\'ll take a look.'
                 : "Thanks — you've already reported this story.",
           ),
+        ),
+      );
+    } catch (error) {
+      // A report that silently went nowhere is worse than no button at all.
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Could not send the report: ${friendlyError(error)}'),
         ),
       );
     }
@@ -206,8 +195,8 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
 
     final theme = Theme.of(context);
     return Scaffold(
+      // No title up here: the headline just below says it, and in full.
       appBar: AppBar(
-        title: Text(story.title),
         actions: [
           // Saving is the action people reach for up here; reporting moved
           // down beside the other per-story actions, where its red colour
@@ -229,41 +218,38 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
       ),
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-          children: [
-            Text(story.title, style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 4),
-            Text(
-              'Shared by a Kitty Stories family',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+        child: PageWidth(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            children: [
+              Semantics(
+                header: true,
+                child: Text(story.title, style: theme.textTheme.headlineSmall),
               ),
-            ),
-            if (story.tags.all.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: -6,
-                children: [
-                  for (final t in story.tags.all)
-                    Chip(label: Text(t), visualDensity: VisualDensity.compact),
-                ],
+              const SizedBox(height: 4),
+              Text(
+                'Shared by a Kitty Stories family',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (story.tags.all.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                TagWrap(tags: story.tags.all),
+              ],
+              const SizedBox(height: 16),
+              Text(
+                story.text,
+                style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
               ),
             ],
-            const SizedBox(height: 16),
-            Text(
-              story.text,
-              style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
-            ),
-          ],
+          ),
         ),
       ),
       bottomNavigationBar: _ActionBar(
         likeCount: _likeCount,
         liking: _liking,
-        busyPlay: _busyPlay,
-        arrivedPlay: _arrivedPlay,
+        stage: _stage,
         likedStream: _likedStream,
         commentCountStream: _commentCountStream,
         onLike: _toggleLike,
@@ -279,8 +265,7 @@ class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.likeCount,
     required this.liking,
-    required this.busyPlay,
-    required this.arrivedPlay,
+    required this.stage,
     required this.likedStream,
     required this.commentCountStream,
     required this.onLike,
@@ -291,8 +276,7 @@ class _ActionBar extends StatelessWidget {
 
   final int likeCount;
   final bool liking;
-  final bool busyPlay;
-  final bool arrivedPlay;
+  final NarrationStage stage;
   final Stream<bool> likedStream;
   final Stream<int> commentCountStream;
   final VoidCallback onLike;
@@ -303,26 +287,32 @@ class _ActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Material(
-      elevation: 8,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+    final busy = stage != NarrationStage.idle;
+    return BottomBar(
+      maxWidth: kContentWidth,
+      padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (stage.showsBar)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 0, 12),
+              child: PacedProgress(
+                done: stage == NarrationStage.ready,
+                duration: kNarrationPace,
+                revealAfter: kNarrationBarReveal,
+                messages: kNarratingMessages,
+              ),
+            ),
+          // One row, until large text or a narrow phone can't hold it;
+          // then Play drops to a line of its own.
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.end,
+            overflowSpacing: 8,
             children: [
-              if (busyPlay)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 0, 12),
-                  child: PacedProgress(
-                    done: arrivedPlay,
-                    duration: kNarrationPace,
-                    revealAfter: kNarrationBarReveal,
-                    messages: kNarratingMessages,
-                  ),
-                ),
-              Row(
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   StreamBuilder<bool>(
                     stream: likedStream,
@@ -333,6 +323,7 @@ class _ActionBar extends StatelessWidget {
                         icon: Icon(
                           liked ? Icons.favorite : Icons.favorite_border,
                           color: liked ? theme.colorScheme.primary : null,
+                          semanticLabel: liked ? 'Liked' : 'Like',
                         ),
                         label: Text('$likeCount'),
                       );
@@ -342,35 +333,38 @@ class _ActionBar extends StatelessWidget {
                     stream: commentCountStream,
                     builder: (context, snap) => TextButton.icon(
                       onPressed: onComment,
-                      icon: const Icon(Icons.mode_comment_outlined),
+                      icon: const Icon(
+                        Icons.mode_comment_outlined,
+                        semanticLabel: 'Comments',
+                      ),
                       label: Text('${snap.data ?? 0}'),
                     ),
                   ),
-                  // Red, and sitting apart from the counts, so it reads as
-                  // "report this" rather than another way to keep the story.
+                  // Red, and sitting apart from the counts, so it reads
+                  // as "report this" rather than another way to keep the
+                  // story.
                   IconButton(
                     onPressed: onReport,
                     icon: const Icon(Icons.flag_outlined),
                     color: theme.colorScheme.error,
                     tooltip: 'Report this story',
                   ),
-                  const Spacer(),
-                  FilledButton.icon(
-                    onPressed: busyPlay ? null : onPlay,
-                    icon: busyPlay
-                        ? const SizedBox(
-                            height: 18,
-                            width: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.play_arrow),
-                    label: Text(busyPlay ? 'Preparing…' : 'Play'),
-                  ),
                 ],
+              ),
+              FilledButton.icon(
+                onPressed: busy ? null : onPlay,
+                icon: busy
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.play_arrow),
+                label: Text(busy ? 'Preparing…' : 'Play'),
               ),
             ],
           ),
-        ),
+        ],
       ),
     );
   }
@@ -503,6 +497,7 @@ class _CommentSheetState extends ConsumerState<_CommentSheet> {
                       ),
                     ),
                     IconButton(
+                      tooltip: 'Post comment',
                       onPressed: _posting ? null : _post,
                       icon: _posting
                           ? const SizedBox(

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
+import '../../../common/errors.dart';
 import '../data/voice_repository.dart';
 
 /// Hard cap per ElevenLabs guidance: >3 min adds nothing to clone quality.
@@ -34,8 +35,8 @@ class RecordingState {
   final String? errorMessage;
 
   /// The raw failure behind [errorMessage], so the UI can recognise specific
-  /// backend rejections (an unverified email opens the verify sheet rather than
-  /// showing the exception text).
+  /// backend rejections: an unverified email opens the verify sheet, and a
+  /// free-plan limit the paywall.
   final Object? errorCause;
 
   bool get canSubmit =>
@@ -151,7 +152,7 @@ class RecordingController extends Notifier<RecordingState> {
     } catch (error) {
       state = state.copyWith(
         phase: RecordingPhase.recorded,
-        errorMessage: 'Could not create the voice: $error',
+        errorMessage: 'Could not create the voice: ${friendlyError(error)}',
         errorCause: error,
       );
       return false;

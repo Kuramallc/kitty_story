@@ -34,7 +34,10 @@ class StoriesScreen extends StatelessWidget {
         icon: const Icon(Icons.auto_awesome),
         label: const Text('Create a story'),
       ),
-      body: const SafeArea(child: PageWidth(child: _LibraryView())),
+      body: const SafeArea(
+        bottom: false,
+        child: PageWidth(child: _LibraryView()),
+      ),
     );
   }
 }
@@ -110,7 +113,7 @@ class _LibraryView extends ConsumerWidget {
     final sections = <Widget>[?createdSection, communitySection, sampleSection];
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+      padding: EdgeInsets.fromLTRB(16, 12, 16, bottomInset(context, 96)),
       children: [
         for (var i = 0; i < sections.length; i++) ...[
           if (i > 0) const Divider(height: 24),

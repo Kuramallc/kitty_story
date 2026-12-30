@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
@@ -109,15 +110,28 @@ class SubscriptionRepository {
     return controller.stream;
   }
 
-  /// The active subscription offering, or null when none is available
+  /// The active subscription offering, or null when there is nothing to sell
   /// (RevenueCat unconfigured, or no product for this storefront/region).
+  /// Throws when the store couldn't be reached, which is worth trying again.
   Future<Offering?> currentOffering() async {
     if (!isConfigured) return null;
     try {
       return (await Purchases.getOfferings()).current;
-    } catch (_) {
-      return null;
+    } on PlatformException catch (error) {
+      if (_nothingToSell(error)) return null;
+      rethrow;
     }
+  }
+
+  /// RevenueCat reports a store with no products as a configuration error. On
+  /// iOS a failed App Store request gets the same code, but it also carries the
+  /// store's own error; Android gives its store failures codes of their own.
+  bool _nothingToSell(PlatformException error) {
+    final details = error.details;
+    final storeFailed = details is Map && details['storeError'] != null;
+    return !storeFailed &&
+        PurchasesErrorHelper.getErrorCode(error) ==
+            PurchasesErrorCode.configurationError;
   }
 
   /// Purchases [package]; returns whether it granted the entitlement.

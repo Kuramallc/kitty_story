@@ -32,7 +32,7 @@ Future<bool> confirmDeleteStory(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Keep it'),
+          child: const Text('Cancel'),
         ),
         FilledButton(
           style: FilledButton.styleFrom(

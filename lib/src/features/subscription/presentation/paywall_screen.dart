@@ -43,10 +43,24 @@ class _PaywallSheet extends ConsumerStatefulWidget {
 }
 
 class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
-  late final Future<Offering?> _offering = ref
-      .read(subscriptionRepositoryProvider)
-      .currentOffering();
+  /// Takes the place of a button's label while its action runs.
+  static const _spinner = SizedBox(
+    height: 20,
+    width: 20,
+    child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: 'Loading'),
+  );
+
+  late Future<Offering?> _offering = _loadOffering();
   bool _busy = false;
+
+  // ignore() because a retry can fail before the FutureBuilder is listening,
+  // which would be reported as an unhandled error. The sheet still sees it.
+  Future<Offering?> _loadOffering() =>
+      ref.read(subscriptionRepositoryProvider).currentOffering()..ignore();
+
+  void _retry() => setState(() {
+    _offering = _loadOffering();
+  });
 
   Future<void> _buy(Package package) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -110,10 +124,12 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return PageWidth(
-      maxWidth: kFormWidth,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+    // Scrolls, or large text pushes the renewal terms and the Terms of Use link
+    // off the bottom — the parts App Store 3.1.2 requires people to see.
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(24, 8, 24, bottomInset(context, 24)),
+      child: PageWidth(
+        maxWidth: kFormWidth,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -164,7 +180,11 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
             FutureBuilder<Offering?>(
               future: _offering,
               builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done) {
+                final loading = snap.connectionState != ConnectionState.done;
+                // While a retry runs, [snap] still holds the last error. Leave it
+                // up: offline a retry fails at once, and swapping the message for
+                // a spinner and back makes the sheet jump.
+                if (loading && !snap.hasError) {
                   return const Padding(
                     padding: EdgeInsets.all(16),
                     child: Center(child: CircularProgressIndicator()),
@@ -173,16 +193,25 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
                 final packages = snap.data?.availablePackages ?? const [];
                 if (packages.isEmpty) {
                   return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        "The subscription isn't available in your region yet — "
-                        'enjoy the free plan!',
+                        snap.hasError
+                            ? "Couldn't reach the store.\n"
+                                  'Check your connection and try again.'
+                            : "The subscription isn't available in your region "
+                                  'yet — enjoy the free plan!',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 12),
+                      if (snap.hasError)
+                        FilledButton(
+                          onPressed: loading ? null : _retry,
+                          child: loading ? _spinner : const Text('Try again'),
+                        ),
                       TextButton(
                         onPressed: () => Navigator.pop(context),
                         child: const Text('Maybe later'),
@@ -198,12 +227,11 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
                     FilledButton(
                       onPressed: _busy ? null : () => _buy(package),
                       child: _busy
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text('Subscribe · $price / month'),
+                          ? _spinner
+                          : Text(
+                              'Subscribe · $price / month',
+                              textAlign: TextAlign.center,
+                            ),
                     ),
                     TextButton(
                       onPressed: _busy ? null : _restore,
@@ -249,14 +277,15 @@ class _SubscriptionTerms extends StatelessWidget {
           style: muted,
         ),
         const SizedBox(height: 4),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             TextButton(
               onPressed: () => _open(kTermsOfUseUrl),
               child: const Text('Terms of Use'),
             ),
-            Text('·', style: muted),
+            ExcludeSemantics(child: Text('·', style: muted)),
             TextButton(
               onPressed: () => _open(kPrivacyPolicyUrl),
               child: const Text('Privacy Policy'),

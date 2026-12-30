@@ -5,6 +5,8 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../application/auth_controller.dart';
 import '../../../common/errors.dart';
+import '../../../common/widgets/page_width.dart';
+import '../../../theme/app_theme.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
@@ -54,9 +56,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
     return Scaffold(
       body: SafeArea(
+        bottom: false,
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.fromLTRB(24, 24, 24, bottomInset(context, 24)),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Form(
@@ -140,12 +143,27 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       label: const Text('Continue with Google'),
                     ),
                     if (showApple) ...[
-                      const SizedBox(height: 8),
-                      SignInWithAppleButton(
-                        onPressed: isLoading
-                            ? () {}
-                            : () =>
-                                ref.read(authControllerProvider.notifier).signInWithApple(),
+                      const SizedBox(height: 12),
+                      // The label is sized from the button's height, so it
+                      // must not be scaled again: large text clipped it.
+                      MediaQuery.withNoTextScaling(
+                        child: SignInWithAppleButton(
+                          text: 'Continue with Apple',
+                          // Black by default, which all but vanishes against
+                          // the dark theme.
+                          style: theme.brightness == Brightness.dark
+                              ? SignInWithAppleButtonStyle.white
+                              : SignInWithAppleButtonStyle.black,
+                          height: AppTheme.buttonHeight,
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.buttonRadius,
+                          ),
+                          onPressed: isLoading
+                              ? () {}
+                              : () => ref
+                                    .read(authControllerProvider.notifier)
+                                    .signInWithApple(),
+                        ),
                       ),
                     ],
                   ],
